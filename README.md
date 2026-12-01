@@ -14,6 +14,8 @@ An AI-assisted information assistant for UC San Diego’s [Dialogue for Peace](h
 
 ## Running and hosting
 
+For UCSD DSMLP deployment, the repository includes the FastAPI app in `app/main.py`, a Dockerfile, a GitHub Actions image build, and a Helm chart under `chart/`. The TritonAI platform team installs `TRITONAI_API_KEY` as a Kubernetes Secret named `dfp-chatbot-secrets`.
+
 Set `TRITONAI_API_KEY` in the hosting environment, then run:
 
 ```bash

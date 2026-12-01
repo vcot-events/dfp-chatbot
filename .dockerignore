@@ -1,0 +1,12 @@
+.git
+.github
+chart
+tests
+audit
+node_modules
+.venv
+__pycache__
+*.pyc
+server.mjs
+package.json
+package-lock.json
