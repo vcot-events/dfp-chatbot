@@ -2,12 +2,14 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { setup, source } = require('./helpers.cjs');
 
-test('startup is immediately usable without WebGPU, a model, or network requests', () => {
+test('startup uses local deterministic routing and reserves network access for the Gateway proxy', () => {
   const { elements } = setup();
   assert.equal(elements.thread.children.length, 1);
   assert.equal(elements.sendBtn.disabled, true);
   assert.equal(elements.input.disabled, false);
-  assert.doesNotMatch(source, /CreateMLCEngine|navigator\.gpu|import\(|fetch\(|completions|localStorage|sessionStorage/);
+  assert.doesNotMatch(source, /CreateMLCEngine|navigator\.gpu|import\(|localStorage|sessionStorage/);
+  assert.match(source, /fetch\("\/api\/chat"/);
+  assert.doesNotMatch(source, /Bearer|API_KEY|sk-/);
 });
 test('typing, sending, clearing and Enter controls work', () => {
   const { elements, run } = setup();

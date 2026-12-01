@@ -1,19 +1,35 @@
-# Dialogue for Peace Info Chatbot
+# Dialogue for Peace AI Chatbot
 
-A client-side information assistant for UC San Diego’s [Dialogue for Peace](https://transformation.ucsd.edu/our-work/community-belonging-and-dialogue/tritons-belong/dialogue-for-peace/index.html) initiative.
+An AI-assisted information assistant for UC San Diego’s [Dialogue for Peace](https://transformation.ucsd.edu/our-work/community-belonging-and-dialogue/tritons-belong/dialogue-for-peace/index.html) initiative.
 
 ## How it works
 
-- A single `index.html` contains the UI, sourced program facts, fixed response text, and deterministic intent routing.
-- No language model, model download, API key, WebGPU, backend, or external JavaScript dependency is needed.
-- Assistant replies are assembled only from authored text. User messages never become assistant prose, instructions, eligibility decisions, or claims about institutional policy.
+- `index.html` contains the UI, sourced program facts, fixed safety responses, and deterministic intent routing.
+- A local Node proxy (`server.mjs`) sends approved chat requests to the TritonAI Gateway; the API key stays on the server. No external JavaScript dependency is needed.
+- The current default model is `api-glm-5.3-flash`. Change it with `TRITONAI_MODEL` after confirming that the model ID is approved for the deployment.
+- When the proxy is unavailable, the assistant falls back to the deterministic authored responses. User messages may be sent to the configured model through the proxy.
 - Eligibility questions show the published role/employment requirements and dated application information. The assistant never decides whether a person qualifies. Race or other identity attributes are not used to select eligibility answers.
 - Only the selected fellowship and a pending question type persist in memory. New chat clears them. There is no profile, analytics, browser storage, or transmission of messages.
 - Unknown requests use a fixed fallback. Questions about accommodations or mistreatment use fixed contact responses without invented services, policies, guarantees, or investigations.
 
 ## Running and hosting
 
-Open `index.html` in a modern browser, or serve it with `python3 -m http.server 8765 --bind 127.0.0.1`. Any static host can serve the app. JavaScript is required; a noscript notice provides the program link and contact address.
+Set `TRITONAI_API_KEY` in the hosting environment, then run:
+
+```bash
+npm start
+```
+
+For local testing, copy `.env.example` and export only the real key in your shell or secret manager:
+
+```bash
+export TRITONAI_API_KEY='your-key'
+npm start
+```
+
+Do not put the key in `index.html`, a public environment file, or client-side JavaScript. Deploying this app requires a backend that can keep `TRITONAI_API_KEY` secret. JavaScript is required in the browser; a noscript notice provides the program link and contact address.
+
+The proxy includes a basic per-IP request limit. By default, each IP can make 20 AI requests every 15 minutes. Set `RATE_LIMIT`, `RATE_LIMIT_WINDOW_MS`, and `TRUST_PROXY` in the hosting environment. Set `TRUST_PROXY=true` only when the app is behind a trusted reverse proxy that sets `X-Forwarded-For`.
 
 ## Verification
 

@@ -146,7 +146,7 @@
     </div>
     <div>
       <h1>Dialogue for Peace Info Chatbot</h1>
-      <div class="sub" id="headStatus">Published program information · checked October 27, 2026</div>
+      <div class="sub" id="headStatus">AI-assisted published program information · checked October 27, 2026</div>
     </div>
   </div>
   <div class="spacer"></div>
@@ -173,8 +173,8 @@
 <noscript>This chatbot needs JavaScript. For program information, visit <a href="https://transformation.ucsd.edu/initiatives/tritons-belong/d4p/index.html">Dialogue for Peace</a> or email vlharo@ucsd.edu.</noscript>
 
 <script>
-  // All assistant prose is authored here. User text selects an intent; it is never
-  // interpolated into an answer, evaluated, or sent to a language model.
+  // Deterministic routing remains the safety and offline fallback. When the local
+  // Gateway proxy is running, user messages are sent only to that proxy.
   const VERIFIED_ON = "October 27, 2026";
   const CONTACT = "For program questions, contact Vanessa Haro at vlharo@ucsd.edu.";
   const HOME = "https://transformation.ucsd.edu/our-work/community-belonging-and-dialogue/tritons-belong/dialogue-for-peace/index.html";
@@ -301,7 +301,19 @@
   const $ = (id) => document.getElementById(id);
   const main = $("main"), thread = $("thread"), suggestions = $("suggestions"),
         input = $("input"), sendBtn = $("sendBtn"), newChatBtn = $("newChatBtn");
-  const state = { program: null, pendingIntent: null };
+  const state = { program: null, pendingIntent: null, history: [] };
+
+  function buildKnowledge() {
+    return Object.values(PROGRAMS).map(data => [
+      "Program: " + data.name,
+      "Source: " + data.source,
+      "Overview: " + data.overview,
+      "Requirements: " + data.requirements,
+      "Application status: " + data.status,
+      "Commitment: " + data.commitment,
+      "Benefits: " + data.benefits,
+    ].join("\n")).join("\n\n");
+  }
 
   function showSuggestions(choices = STARTERS) {
     suggestions.innerHTML = "";
@@ -361,16 +373,45 @@
     main.scrollTop = main.scrollHeight;
   }
 
-  function send() {
+  async function send() {
     const text = input.value.trim();
     if (!text) return;
     input.value = "";
     autoGrow();
+    suggestions.classList.add("hidden");
     addMsg("user", text);
+    state.history.push({ role: "user", content: text });
+
     const reply = answerQuestion(text, state);
     if (Object.hasOwn(reply, "program")) state.program = reply.program;
     if (Object.hasOwn(reply, "pendingIntent")) state.pendingIntent = reply.pendingIntent;
-    addMsg("bot", reply.text);
+
+    let answer = reply.text;
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: text,
+          context: {
+            program: state.program,
+            history: state.history.slice(-9, -1),
+            knowledge: buildKnowledge(),
+          },
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.reply) {
+        throw new Error(result.error || "AI response unavailable");
+      }
+      answer = result.reply;
+    } catch (error) {
+      answer = reply.text;
+    }
+
+    state.history.push({ role: "assistant", content: answer });
+    if (state.history.length > 10) state.history = state.history.slice(-10);
+    addMsg("bot", answer);
     if (reply.text === CLARIFY || reply.text === REPLIES.welcome || reply.text === REPLIES.overview) {
       showSuggestions(["Student staff", "Professional staff", "Faculty"]);
     } else {
@@ -383,6 +424,7 @@
   function resetChat() {
     state.program = null;
     state.pendingIntent = null;
+    state.history = [];
     input.value = "";
     autoGrow();
     thread.innerHTML = "";
