@@ -10,6 +10,7 @@ const API_KEY = process.env.TRITONAI_API_KEY;
 const RATE_LIMIT = Number(process.env.RATE_LIMIT || 20);
 const RATE_LIMIT_WINDOW_MS = Number(process.env.RATE_LIMIT_WINDOW_MS || 900000);
 const TRUST_PROXY = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY || '');
+const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'https://vcot-events.github.io/dfp-chatbot';
 
 if (!API_KEY) {
   console.error('Set TRITONAI_API_KEY before starting the server.');
@@ -28,6 +29,13 @@ const SYSTEM_PROMPT = contract.prompt;
 function json(response, status, payload) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   response.end(JSON.stringify(payload));
+}
+
+function applyCors(request, response) {
+  if (request.headers.origin === ALLOWED_ORIGIN) {
+    response.setHeader('Access-Control-Allow-Origin', ALLOWED_ORIGIN);
+    response.setHeader('Vary', 'Origin');
+  }
 }
 
 const rateLimitBuckets = new Map();
@@ -111,7 +119,18 @@ async function chatCompletion(payload) {
 
 const server = createServer(async (request, response) => {
   try {
+    if (request.method === 'OPTIONS' && request.url === '/api/chat') {
+      applyCors(request, response);
+      if (response.getHeader('Access-Control-Allow-Origin')) {
+        response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+        response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+        response.setHeader('Access-Control-Max-Age', '86400');
+        return response.writeHead(204).end();
+      }
+      return json(response, 403, { error: 'Origin not allowed.' });
+    }
     if (request.method === 'POST' && request.url === '/api/chat') {
+      applyCors(request, response);
       const clientIp = getClientIp(request);
       const limit = checkRateLimit(clientIp);
       if (!limit.allowed) {

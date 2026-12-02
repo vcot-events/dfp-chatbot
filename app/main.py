@@ -6,6 +6,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 MODEL = os.getenv("TRITONAI_MODEL", "api-glm-5.3-flash")
@@ -14,6 +15,7 @@ API_KEY = os.getenv("TRITONAI_API_KEY", "")
 RATE_LIMIT = int(os.getenv("RATE_LIMIT", "20"))
 RATE_LIMIT_WINDOW_MS = int(os.getenv("RATE_LIMIT_WINDOW_MS", "900000"))
 TRUST_PROXY = os.getenv("TRUST_PROXY", "false").lower() in {"1", "true", "yes"}
+ALLOWED_ORIGIN = os.getenv("ALLOWED_ORIGIN", "https://vcot-events.github.io/dfp-chatbot").strip()
 
 if not API_KEY:
     raise RuntimeError("TRITONAI_API_KEY must be set in the deployment environment")
@@ -32,6 +34,14 @@ def validate_interpretation(value):
 
 
 app = FastAPI(title="Dialogue for Peace Info Chatbot")
+
+if ALLOWED_ORIGIN:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[ALLOWED_ORIGIN],
+        allow_methods=["POST"],
+        allow_headers=["Content-Type"],
+    )
 
 
 class RateLimiter:

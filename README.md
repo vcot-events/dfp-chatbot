@@ -14,6 +14,8 @@ An AI-assisted information assistant for UC San Diego’s [Dialogue for Peace](h
 
 ## Running and hosting
 
+For public hosting on Render, connect the repository to a Render Web Service using the included `render.yaml` blueprint. Render creates a Docker service, uses `/api/health` as its health check, and asks you to enter the secret `TRITONAI_API_KEY` at deploy time. The service serves both the site and the AI proxy from one public URL.
+
 For UCSD DSMLP deployment, the repository includes the FastAPI app in `app/main.py`, a Dockerfile, a GitHub Actions image build, and a Helm chart under `chart/`. The TritonAI platform team installs `TRITONAI_API_KEY` as a Kubernetes Secret named `dfp-chatbot-secrets`.
 
 Set `TRITONAI_API_KEY` in the hosting environment, then run:
@@ -31,7 +33,7 @@ npm start
 
 Do not put the key in `index.html`, a public environment file, or client-side JavaScript. Deploying this app requires a backend that can keep `TRITONAI_API_KEY` secret. JavaScript is required in the browser; a noscript notice provides the program link and contact address.
 
-The proxy includes a basic per-IP request limit. By default, each IP can make 20 AI requests every 15 minutes. Set `RATE_LIMIT`, `RATE_LIMIT_WINDOW_MS`, and `TRUST_PROXY` in the hosting environment. Set `TRUST_PROXY=true` only when the app is behind a trusted reverse proxy that sets `X-Forwarded-For`.
+The proxy includes a basic per-IP request limit. By default, each IP can make 20 AI requests every 15 minutes. Set `RATE_LIMIT`, `RATE_LIMIT_WINDOW_MS`, and `TRUST_PROXY` in the hosting environment. Set `TRUST_PROXY=true` only when the app is behind a trusted reverse proxy that sets `X-Forwarded-For`. When the frontend is hosted separately, set `ALLOWED_ORIGIN` to the exact frontend origin.
 
 ## Verification
 

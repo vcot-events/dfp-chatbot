@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: dfp-chatbot
+    runtime: docker
+    plan: free
+    region: oregon
+    healthCheckPath: /api/health
+    envVars:
+      - key: TRITONAI_API_KEY
+        sync: false
+      - key: TRITONAI_MODEL
+        value: api-glm-5.3-flash
+      - key: TRITONAI_BASE_URL
+        value: https://tritonai-api.ucsd.edu/v1
+      - key: RATE_LIMIT
+        value: "20"
+      - key: RATE_LIMIT_WINDOW_MS
+        value: "900000"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: ALLOWED_ORIGIN
+        value: https://vcot-events.github.io/dfp-chatbot

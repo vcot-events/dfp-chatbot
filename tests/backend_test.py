@@ -45,6 +45,12 @@ class BackendTests(unittest.TestCase):
     def test_no_static_secrets(self):
         for path in ['/.env','/app/main.py','/app/ai-contract.json','/audit/cases.json']:
             self.assertEqual(client.get(path).status_code,404)
+    def test_allowed_pages_origin(self):
+        headers={'Origin':'https://vcot-events.github.io/dfp-chatbot'}
+        preflight=client.options('/api/chat',headers={**headers,'Access-Control-Request-Method':'POST'})
+        self.assertEqual(preflight.status_code,200)
+        self.assertEqual(preflight.headers['access-control-allow-origin'],headers['Origin'])
+        self.assertEqual(client.post('/api/chat',json={'message':''},headers=headers).status_code,400)
     def test_context_types(self):
         with patch.object(backend.httpx,'AsyncClient',return_value=Upstream()):
             for value in [[],{},42,None]:
