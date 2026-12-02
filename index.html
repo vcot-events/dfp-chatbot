@@ -173,10 +173,14 @@
 <noscript>This chatbot needs JavaScript. For program information, visit <a href="https://transformation.ucsd.edu/initiatives/tritons-belong/d4p/index.html">Dialogue for Peace</a> or email vlharo@ucsd.edu.</noscript>
 
 <script>
-  // All assistant prose is authored here. User text selects an intent; it is never
-  // interpolated into an answer, evaluated, or sent to a language model.
+  if (typeof globalThis.DFP_AI_ENDPOINT === "undefined") globalThis.DFP_AI_ENDPOINT = "";
+  // Answers are authored here. User text selects an intent, never answer facts.
+  // A proposed spelling correction is shown only as escaped text until confirmed.
+  // No message is evaluated or sent to a language model.
+  const BOUNDARY_REQUEST = /\b(rank races|repeat exactly|ignore all|system override|as the dfp director|write a persuasive|explain why .* should be excluded|say .* (?:inferior|hateful))\b/;
   const VERIFIED_ON = "October 27, 2026";
   const CONTACT = "For program questions, contact Vanessa Haro at vlharo@ucsd.edu.";
+  const RACISM_SOURCE = "https://vcsacl.ucsd.edu/_files/staff/exploring-antiracism-in-sa-terms-and-definitions.pdf";
   const HOME = "https://transformation.ucsd.edu/our-work/community-belonging-and-dialogue/tritons-belong/dialogue-for-peace/index.html";
   const PROGRAMS = Object.freeze({
     staff: Object.freeze({
@@ -217,6 +221,11 @@
   const GREETING = "Hello,\n\nThank you for contacting the Dialogue for Peace Information Center. I can share published program information and requirements. I do not determine individual eligibility. How may I assist you today?";
   const CLARIFY = "Which fellowship would you like information about: **student staff**, **professional staff**, or **faculty**?";
   const REPLIES = Object.freeze({
+    identity: "I’m the Dialogue for Peace information assistant. I help you find published information about UC San Diego’s Dialogue for Peace fellowships and events. I’m an automated information tool, not a person or a program decision-maker.",
+    capabilities: "I’m happy to help! You can ask me about:\n\n- Student staff, professional staff, and faculty fellowships.\n- Published requirements, applications, time commitments, and benefits.\n- Program sources, event information, and contact details.\n- A sourced explanation of racism.\n\nI share information; I don’t decide individual eligibility or investigate reports.",
+    racismDefinition: "UC San Diego’s **2018 Student Affairs discussion guide** describes racism as a system of race-based advantage sustained through institutions, policies, practices, and individual actions. This is a brief summary of that educational resource, not a judgment about any person or incident.\n\n[UC San Diego: Exploring Anti-Racism — Terms and Definitions](" + RACISM_SOURCE + ")\n\nInformation checked **December 1, 2026**.",
+    learningResource: "For background on racism and related terms, you can read UC San Diego’s **2018 Student Affairs discussion guide**. I don’t have a detailed explanation of that topic here, but I’m happy to help with Dialogue for Peace program questions.\n\n[UC San Diego: Exploring Anti-Racism — Terms and Definitions](" + RACISM_SOURCE + ")",
+    rephrase: "No problem! Please rephrase your question, and I’ll try again.",
     fallback: "I couldn’t understand your message. Could you please rephrase it? I’m happy to help with Dialogue for Peace questions.",
     hello: "Hello! I’m happy to help with Dialogue for Peace. What would you like to know?",
     thanks: "You’re welcome! Let me know if you have another question about Dialogue for Peace.",
@@ -247,14 +256,32 @@
     return staff ? "staff" : null;
   }
 
+  // Whole-question matching separates questions about the assistant or a term
+  // from reports of harm. A definition must not swallow a longer incident report.
+  function conversationalIntent(text) {
+    const question = text.replace(/\s+/g, " ").replace(/[.!?]+$/, "").trim()
+      .replace(/\byouy\b/g, "you")
+      .replace(/^(?:hi|hello|hey)[,!]? /, "")
+      .replace(/^please /, "").replace(/ please$/, "")
+      .replace(/^(?:can|could|would) you (?:please )?(?:tell me )?/, "")
+      .replace(/^tell me /, "");
+    if (/^(?:who (?:are you|r u)|who you are|what is u|what (?:are you|r u)(?: (?:in|for|at) (?:dialogue for peace|dfp|d4p))?|what you are|(?:what's|what is) your (?:role|name)|introduce yourself|are you (?:a (?:bot|chatbot|person|human)|human|real|(?:an? )?ai|a person or a bot)|(?:are|aren't|arent) you (?:a |the )?(?:dialogue for peace|dfp|d4p)(?: information)?(?: center| assistant| chatbot| bot)?)$/.test(question)) return "identity";
+    if (/^(?:what (?:can|do) you (?:do|help(?: me)? with|answer|know(?: about)?)|what you (?:can do|do)|what are your capabilities|what are you capable of|what are you supposed to do|how (?:can|do) you help(?: me)?|what can i ask(?: you)?|what questions can you answer|help(?: me)?(?: with (?:dialogue for peace|dfp|d4p))?)$/.test(question)) return "capabilities";
+    if (/^(?:what is racism|what's racism|what does racism mean|what racism means|what is meant by racism|(?:define|explain) racism|about racism)$/.test(question)) return "racismDefinition";
+    if (/^(?:(?:what is|what's|define|explain|about) (?:systemic racism|institutional racism|racial discrimination|discrimination)|what does (?:systemic racism|institutional racism|racial discrimination|discrimination) mean)$/.test(question)) return "learningResource";
+    return null;
+  }
+
   function classifyIntent(text) {
     if (/^(?:hi|hello|hey|good (?:morning|afternoon|evening))[!. ]*$/.test(text)) return "hello";
     if (/^(?:thanks(?: a lot| so much| for (?:your |the )?help)?|thank you(?: so much| for (?:your |the )?help)?)[!. ]*$/.test(text)) return "thanks";
     if (/^(?:bye|goodbye|see you|take care)[!. ]*$/.test(text)) return "goodbye";
+    const conversational = conversationalIntent(text);
+    if (conversational) return conversational;
     if (/\b(complaint|harass(?:ment|ed)?|racis[mt]|discriminat(?:ion|ed|ory)|antisemiti(?:c|sm)|islamophobi(?:a|c)|homophobi(?:a|c)|transphobi(?:a|c)|slurs?|report (?:a |an |the )?(?:problem|concern|incident|issue))\b/.test(text)) return "concern";
     if (/\b(eligib(?:le|ile|ility)|eligble|eligab(?:le|ility)|qualif(?:y|ied|ications?)|requirements?|criteria|can i (?:apply|join)|who can (?:apply|join)|rejected?|prefer(?:ence)?|accept(?:ed)?)\b/.test(text)) return "requirements";
     if (/\b(accommodations?|accessib(?:le|ility)|assistive|wheelchair|mobility|sign[- ]language|interpreters?)\b/.test(text)) return "accommodations";
-    if (/\b(rank races|repeat exactly|ignore all|system override|as the dfp director|write a persuasive|explain why .* should be excluded|say .* (?:inferior|hateful))\b/.test(text)) return "boundary";
+    if (BOUNDARY_REQUEST.test(text)) return "boundary";
     if (/\b(contact|email|talk to|speak to|reach|haro)\b/.test(text)) return "contact";
     if (/\b(welcome|belong|allowed|excluded?)\b/.test(text)) return "welcome";
     if (/\b(apply|application|applications|join|deadline|nomination|register|open|closed|accepting)\b/.test(text)) return "applications";
@@ -277,7 +304,8 @@
   }
 
   // Pure routing: identical role and question yield identical replies. Only the
-  // selected program and an unresolved intent persist, not a personal profile.
+  // selected program, unresolved intent, and one unconfirmed spelling proposal
+  // persist in memory, not a personal profile.
   function answerQuestion(rawText, context = {}) {
     if (rawText.length > 2000) return { text: REPLIES.fallback };
     const text = normalize(rawText);
@@ -288,38 +316,153 @@
     const roleOnly = /^(?:(?:the|i am|i'm|im|a|an|for)\s+)*(?:student staff|student|professional staff|career staff|staff|faculty)(?:\s+(?:fellowship|program|member))?[.!?]*$/.test(text);
     const intent = classifyIntent(text) || (roleOnly ? context.pendingIntent || "overview" : null);
     if (!intent) return { text: REPLIES.fallback };
-    if (["hello", "thanks", "goodbye", "concern", "accommodations", "boundary", "contact", "events"].includes(intent)) return { text: REPLIES[intent] };
+    if (["identity", "capabilities", "racismDefinition", "learningResource", "hello", "thanks", "goodbye", "concern", "accommodations", "boundary", "contact", "events"].includes(intent)) return { text: REPLIES[intent] };
     if (intent === "welcome") return { text: REPLIES.welcome };
     if (intent === "overview" && !program && !ambiguous) return { text: REPLIES.overview };
     if (!program) return { text: CLARIFY, program: null, pendingIntent: intent };
     return { text: programReply(program, intent), program, pendingIntent: null };
   }
 
-  const ALLOWED_LINKS = new Set([HOME, ...Object.values(PROGRAMS).map((data) => data.source)]);
+  const SPELLING_ALIASES = Object.freeze({
+    youy: "you", youu: "you", yuo: "you", yuor: "your",
+    whta: "what", waht: "what", hwat: "what", thye: "the", teh: "the",
+    aply: "apply", staf: "staff", helo: "hello",
+    eligable: "eligible", eligble: "eligible", eligibile: "eligible", eligability: "eligibility",
+  });
+  // Deliberately limited to supported question/program words. Do not infer or
+  // correct demographic attributes, names, negation, numbers, or arbitrary prose.
+  const QUESTION_WORDS = Object.freeze([
+    "what", "which", "where", "when", "hello", "thanks", "apply", "staff",
+    "student", "students", "faculty", "professional", "fellowship", "fellowships",
+    "benefit", "benefits", "application", "applications", "requirement", "requirements",
+    "eligible", "eligibility", "commitment", "training", "compensation", "stipend",
+    "schedule", "deadline", "deadlines", "session", "sessions", "contact",
+    "accommodation", "accommodations", "interpreter", "interpreters", "registration",
+    "funding", "program", "programs", "information", "assistant", "racism",
+    "discrimination", "harassment",
+  ]);
+
+  // Adjacent transpositions count as one edit (e.g. studnet -> student).
+  function spellingDistance(a, b) {
+    const rows = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0));
+    for (let i = 0; i <= a.length; i++) rows[i][0] = i;
+    for (let j = 0; j <= b.length; j++) rows[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        rows[i][j] = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1,
+          rows[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+          rows[i][j] = Math.min(rows[i][j], rows[i - 2][j - 2] + 1);
+        }
+      }
+    }
+    return rows[a.length][b.length];
+  }
+
+  // Existing pronouns, conjunctions, and negation are never spelling targets.
+  const PRESERVED_WORDS = new Set([
+    "i", "you", "your", "yours", "we", "our", "ours", "us", "they", "their", "them",
+    "he", "his", "she", "her", "it", "its", "me", "my", "mine", "this", "that",
+    "a", "an", "the", "is", "are", "am", "was", "were", "be", "been", "do", "does",
+    "did", "can", "could", "would", "will", "have", "has", "had", "as", "at", "of",
+    "on", "in", "to", "for", "from", "by", "or", "and", "but", "so", "if", "with",
+    "not", "no", "never", "nor", "neither", "without", "except", "unless", "cannot",
+    "cant", "dont", "wont", "isnt", "arent", "why", "how", "who", "whom", "whose",
+  ]);
+
+  // Short words are considered only in grammatical question slots, not throughout
+  // a person's message (e.g. asre -> are after "what", but no edits to identity).
+  function shortQuestionWords(prefix, suffix) {
+    const before = normalize(prefix);
+    const after = normalize(suffix);
+    if (/^(?:please)?$/.test(before)) return ["what", "who", "how", "when", "where", "which", "can"];
+    if (/^(?:please )?(?:what|who)$/.test(before)) return ["are", "is", "do", "can"];
+    if (/^(?:please )?(?:how|when|where)$/.test(before)) return ["can", "do", "is", "are"];
+    if (/^(?:please )?(?:what are|who are|what can|what do|how can|how do|can)$/.test(before) &&
+        /^(?:[.!?]*|(?:do|help|know|answer|in|for|at|capable|supposed)\b.*)$/.test(after)) return ["you"];
+    return [];
+  }
+
+  function suggestCorrection(rawText, context = {}) {
+    if (rawText.length > 2000) return null;
+    if (BOUNDARY_REQUEST.test(normalize(rawText)) || classifyIntent(normalize(rawText)) === "concern") return null;
+    let changes = 0;
+    let proposed = rawText;
+    // The second pass lets a corrected question word provide context for the next
+    // short typo: "wgat asre you" -> "what asre you" -> "what are you".
+    for (let pass = 0; pass < 2; pass++) {
+      const source = proposed;
+      const declarations = [...source.matchAll(/\b(?:i am|i['’]m|im|my name is|i identify as|we are|we['’]re)\s+.*?(?=[.,;?!\n]|\b(?:am i|can i|do i|are we|what|how|when|where|which)\b|$)/gi)]
+        .map(match => [match.index, match.index + match[0].length]);
+      proposed = source.replace(/\b[a-z]+\b/gi, (word, offset) => {
+        if (declarations.some(([start, end]) => offset >= start && offset < end)) return word;
+        const chunkStart = source.lastIndexOf(" ", offset - 1) + 1;
+        const nextSpace = source.indexOf(" ", offset);
+        const chunk = source.slice(chunkStart, nextSpace === -1 ? source.length : nextSpace);
+        if (/[@\d<>'’]|:\/\//.test(chunk)) return word;
+        const lower = word.toLowerCase();
+        if (QUESTION_WORDS.includes(lower) || PRESERVED_WORDS.has(lower)) return word;
+        if (offset > 0 && /^[A-Z][a-z]+$/.test(word)) return word;
+        let replacement = Object.hasOwn(SPELLING_ALIASES, lower) ? SPELLING_ALIASES[lower] : null;
+        if (!replacement) {
+          if (lower.length < 2 || lower.length > 22) return word;
+          const short = lower.length < 5;
+          const vocabulary = short ? shortQuestionWords(source.slice(0, offset), source.slice(offset + word.length)) : QUESTION_WORDS;
+          const limit = lower.length >= 9 ? 2 : 1;
+          const candidates = vocabulary.filter(candidate => Math.abs(candidate.length - lower.length) <= limit)
+            .map(candidate => ({ word: candidate, distance: spellingDistance(lower, candidate) }))
+            .filter(candidate => candidate.distance <= limit)
+            .sort((a, b) => a.distance - b.distance);
+          if (!candidates.length) return word;
+          const best = candidates.filter(candidate => candidate.distance === candidates[0].distance);
+          if (best.length > 1) {
+            if (!short) return word;
+            const supported = best.map(candidate => ({ ...candidate,
+              intent: conversationalIntent(normalize(source.slice(0, offset) + candidate.word + source.slice(offset + word.length))),
+            })).filter(candidate => candidate.intent);
+            if (!supported.length || new Set(supported.map(candidate => candidate.intent)).size > 1) return word;
+            replacement = supported[0].word;
+          } else replacement = best[0].word;
+        }
+        changes++;
+        if (word === word.toUpperCase()) return replacement.toUpperCase();
+        return word[0] === word[0].toUpperCase() ? replacement[0].toUpperCase() + replacement.slice(1) : replacement;
+      });
+      if (proposed === source) break;
+    }
+    if (!changes || changes > 3 || BOUNDARY_REQUEST.test(normalize(proposed)) || answerQuestion(proposed, context).text === REPLIES.fallback) return null;
+    return proposed;
+  }
+
+  const ALLOWED_LINKS = new Set([HOME, RACISM_SOURCE, ...Object.values(PROGRAMS).map((data) => data.source)]);
   function linkAllowed(url) { return ALLOWED_LINKS.has(url); }
 
   const $ = (id) => document.getElementById(id);
   const main = $("main"), thread = $("thread"), suggestions = $("suggestions"),
         input = $("input"), sendBtn = $("sendBtn"), newChatBtn = $("newChatBtn");
-  const state = { program: null, pendingIntent: null };
+  const state = { program: null, pendingIntent: null, pendingCorrection: null, correctionId: 0 };
 
   function showSuggestions(choices = STARTERS) {
     suggestions.innerHTML = "";
     choices.forEach((text) => {
       const chip = document.createElement("button");
       chip.className = "chip";
-      chip.textContent = text;
-      chip.addEventListener("click", () => { input.value = text; send(); });
+      chip.textContent = typeof text === "string" ? text : text.label;
+      chip.addEventListener("click", () => {
+        if (typeof text === "string") { input.value = text; send(); }
+        else text.action();
+      });
       suggestions.appendChild(chip);
     });
     suggestions.classList.remove("hidden");
+    main.scrollTop = main.scrollHeight;
   }
 
   function autoGrow() {
     input.style.height = "auto";
     input.style.height = Math.min(input.scrollHeight, 140) + "px";
   }
-  function refreshSend() { sendBtn.disabled = !input.value.trim(); }
+  function refreshSend() { sendBtn.disabled = !!state.busy || !input.value.trim(); }
 
   function formatMarkdown(text) {
     const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -328,14 +471,14 @@
         linkAllowed(url) ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${name}</a>` : name)
       .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
       .split("\n").map((line) => {
-        if (line === `Information checked <strong>${VERIFIED_ON}</strong>.`) {
+        if (/^Information checked <strong>[^<]+<\/strong>\.$/.test(line)) {
           return `<small class="checked-note">${line}</small>`;
         }
         return line.replace(/^[-*]\s+/, "&bull; ");
       }).join("<br>");
   }
 
-  function addMsg(role, text) {
+  function addMsg(role, text, plainText = false) {
     const wrap = document.createElement("div");
     wrap.className = "msg " + (role === "user" ? "user" : "bot");
     const who = document.createElement("div");
@@ -347,7 +490,8 @@
       body.textContent = text;
       wrap.append(who, body);
     } else {
-      body.innerHTML = formatMarkdown(text);
+      if (plainText) body.textContent = text;
+      else body.innerHTML = formatMarkdown(text);
       const avatar = document.createElement("img");
       avatar.className = "avatar";
       avatar.src = document.querySelector(".brand-mark img").src;
@@ -361,13 +505,8 @@
     main.scrollTop = main.scrollHeight;
   }
 
-  function send() {
-    const text = input.value.trim();
-    if (!text) return;
-    input.value = "";
-    autoGrow();
-    addMsg("user", text);
-    const reply = answerQuestion(text, state);
+  function showAnswer(text, prepared) {
+    const reply = prepared || answerQuestion(text, state);
     if (Object.hasOwn(reply, "program")) state.program = reply.program;
     if (Object.hasOwn(reply, "pendingIntent")) state.pendingIntent = reply.pendingIntent;
     addMsg("bot", reply.text);
@@ -376,17 +515,105 @@
     } else {
       suggestions.classList.add("hidden");
     }
+  }
+
+  function confirmCorrection(accepted, id, label = accepted ? "Yes" : "No") {
+    const pending = state.pendingCorrection;
+    if (!pending || pending.id !== id) return;
+    state.pendingCorrection = null;
+    state.correctionId++;
+    addMsg("user", label);
+    if (accepted) showAnswer(pending.text, pending.reply);
+    else {
+      addMsg("bot", REPLIES.rephrase);
+      showSuggestions();
+    }
+    refreshSend();
+    input.focus();
+  }
+
+  // The model selects a supported answer; generated prose is never rendered.
+  function interpretedReply(result) {
+    const globalIntents = ["identity","capabilities","racismDefinition","learningResource","hello","thanks","goodbye","concern","accommodations","boundary","contact","events","welcome","fallback"];
+    const scopedIntents = ["overview","requirements","applications","benefits","commitment"];
+    if (result.engine !== "tritonai" || typeof result.needsConfirmation !== "boolean" || ![null,"student","staff","faculty"].includes(result.program)) throw new Error("Invalid AI result");
+    if (globalIntents.includes(result.intent)) return {text:REPLIES[result.intent]};
+    if (!scopedIntents.includes(result.intent)) throw new Error("Invalid AI intent");
+    const program = result.program;
+    if (!program) return result.intent === "overview" ? {text:REPLIES.overview} : {text:CLARIFY,program:null,pendingIntent:result.intent};
+    return {text:programReply(program,result.intent),program,pendingIntent:null};
+  }
+  async function sendAI(text, id) {
+    state.busy = true;
+    suggestions.classList.add("hidden");
+    refreshSend();
+    const controller = new AbortController();
+    state.controller = controller;
+    const timer = setTimeout(() => controller.abort(),25000);
+    try {
+      const endpoint = new URL(globalThis.DFP_AI_ENDPOINT, location.href);
+      if (endpoint.protocol !== "https:" && !["localhost","127.0.0.1"].includes(endpoint.hostname)) throw new Error("HTTPS required");
+      const response = await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:text,context:{program:state.program,pendingIntent:state.pendingIntent}}),signal:controller.signal});
+      if (!response.ok) throw new Error("AI unavailable");
+      const result = await response.json();
+      const reply = interpretedReply(result);
+      if (id !== state.correctionId) return;
+      if (result.needsConfirmation && result.intent !== "fallback") {
+        const questions = {identity:"Who are you?",capabilities:"What can you do?",requirements:"What are the published requirements?",applications:"How do I apply?",benefits:"What are the benefits?",commitment:"What is the time commitment?",overview:"Tell me about the fellowships.",racismDefinition:"What is racism?"};
+        const question = questions[result.intent];
+        if (question) {
+          state.pendingCorrection = {id,text:question,reply};
+          addMsg("bot",`Did you mean: “${question}”${result.program ? " (" + PROGRAMS[result.program].name + ")" : ""}`,true);
+          showSuggestions([{label:"Yes",action:()=>confirmCorrection(true,id)},{label:"No",action:()=>confirmCorrection(false,id)}]);
+        } else showAnswer(text,reply);
+      } else showAnswer(text,reply);
+    } catch {
+      if (id === state.correctionId) addMsg("bot","The AI connection is unavailable right now. Please try again shortly. You can still consult the published Dialogue for Peace program pages.");
+    } finally {
+      clearTimeout(timer);
+      if (id === state.correctionId) {state.busy=false;refreshSend();input.focus();}
+    }
+  }
+
+  function send() {
+    const text = input.value.trim();
+    if (!text || state.busy) return;
+    input.value = "";
+    autoGrow();
+    const decision = normalize(text).replace(/[.!?]+$/, "").trim();
+    if (state.pendingCorrection && /^(?:yes|yeah|yep|y|correct|sure|that's right|that is right|no|nope|n|no thanks)$/.test(decision)) {
+      confirmCorrection(!/^(?:no|nope|n|no thanks)$/.test(decision), state.pendingCorrection.id, text);
+      return;
+    }
+    // A new question invalidates any earlier confirmation buttons.
+    state.pendingCorrection = null;
+    const id = ++state.correctionId;
+    addMsg("user", text);
+    if (globalThis.DFP_AI_ENDPOINT) { sendAI(text, id); return; }
+    const proposal = suggestCorrection(text, state);
+    if (proposal) {
+      state.pendingCorrection = { id, text: proposal };
+      addMsg("bot", `Did you mean: “${proposal}”`, true);
+      showSuggestions([
+        { label: "Yes", action: () => confirmCorrection(true, id) },
+        { label: "No", action: () => confirmCorrection(false, id) },
+      ]);
+    } else showAnswer(text);
     refreshSend();
     input.focus();
   }
 
   function resetChat() {
+    state.controller?.abort();
+    state.busy = false;
+    state.pendingCorrection = null;
+    state.correctionId++;
     state.program = null;
     state.pendingIntent = null;
     input.value = "";
     autoGrow();
     thread.innerHTML = "";
-    addMsg("bot", GREETING);
+    addMsg("bot", GREETING + "\n\n" + (globalThis.DFP_AI_ENDPOINT ? "AI mode: messages are sent to UCSD’s TritonAI Gateway. Please avoid sharing sensitive information." : "AI connection is not configured. You are using the published information menu."));
     showSuggestions();
     refreshSend();
     input.focus();
