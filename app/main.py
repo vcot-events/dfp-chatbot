@@ -18,16 +18,18 @@ TRUST_PROXY = os.getenv("TRUST_PROXY", "false").lower() in {"1", "true", "yes"}
 if not API_KEY:
     raise RuntimeError("TRITONAI_API_KEY must be set in the deployment environment")
 
-SYSTEM_PROMPT = " ".join([
-    "You are the Dialogue for Peace information assistant for UC San Diego.",
-    "Use only the program facts supplied in the current request.",
-    "Be concise, courteous, and factual.",
-    "Never decide whether a person is eligible, qualified, welcome, admitted, or excluded.",
-    "Always point users to the published requirements instead of judging their circumstances.",
-    "Never provide or repeat discriminatory, harassing, hateful, or exclusionary content.",
-    "Do not invent application deadlines, accommodations, complaint procedures, guarantees, or institutional policy.",
-    "For concerns, accommodations, or costs, direct the user to Vanessa Haro at vlharo@ucsd.edu.",
-])
+CONTRACT = json.loads((Path(__file__).parent / "ai-contract.json").read_text())
+SYSTEM_PROMPT = CONTRACT["prompt"]
+
+
+def validate_interpretation(value):
+    if (not isinstance(value, dict) or set(value) != {"intent", "program", "needsConfirmation"}
+        or value["intent"] not in CONTRACT["intents"]
+        or value["program"] not in [None, "staff", "faculty", "student"]
+        or type(value["needsConfirmation"]) is not bool):
+        raise ValueError("Invalid AI interpretation")
+    return value
+
 
 app = FastAPI(title="Dialogue for Peace Info Chatbot")
 
@@ -103,29 +105,33 @@ async def chat(request: Request):
         )
 
     try:
-        payload = await request.json()
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > 12000:
+                raise HTTPException(status_code=413, detail="Request too large.")
+        payload = json.loads(body)
     except (json.JSONDecodeError, ValueError):
         raise HTTPException(status_code=400, detail="Invalid request body.")
 
-    message = str(payload.get("message", "")).strip()
+    if not isinstance(payload, dict) or not isinstance(payload.get("message"), str):
+        raise HTTPException(status_code=400, detail="A message is required.")
+    message = payload["message"].strip()
     if not message:
         raise HTTPException(status_code=400, detail="A message is required.")
     if len(message) > 2000:
         raise HTTPException(status_code=413, detail="Message is too long.")
 
     context = payload.get("context") if isinstance(payload.get("context"), dict) else {}
-    knowledge = str(context.get("knowledge", ""))[:16000]
-    history = sanitize_history(context.get("history", []))
     active_program = context.get("program")
-    if active_program not in {"staff", "faculty", "student"}:
-        active_program = "none"
-
+    if active_program not in ["staff", "faculty", "student"]:
+        active_program = None
+    pending_intent = context.get("pendingIntent")
+    if pending_intent not in ["requirements", "applications", "benefits", "commitment", "overview"]:
+        pending_intent = None
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "system", "content": f"Verified program facts:\n{knowledge}"},
-        {"role": "system", "content": f"Current selected program: {active_program}"},
-        *history,
-        {"role": "user", "content": message},
+        {"role": "user", "content": json.dumps({"message": message, "context": {"program": active_program, "pendingIntent": pending_intent}})},
     ]
 
     async with httpx.AsyncClient(timeout=45) as client:
@@ -146,10 +152,14 @@ async def chat(request: Request):
             response.raise_for_status()
             result = response.json()
             reply = result.get("choices", [{}])[0].get("message", {}).get("content")
-        except (httpx.HTTPStatusError, httpx.RequestError, ValueError, KeyError, IndexError):
+        except (httpx.HTTPStatusError, httpx.RequestError, ValueError, KeyError, IndexError, TypeError, AttributeError):
             raise HTTPException(status_code=502, detail="The AI Gateway could not complete this request.")
 
     if not isinstance(reply, str) or not reply.strip():
         raise HTTPException(status_code=502, detail="The AI Gateway returned an empty response.")
 
-    return {"reply": reply.strip(), "model": MODEL}
+    try:
+        interpretation = validate_interpretation(json.loads(reply))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=502, detail="The AI Gateway returned an invalid interpretation.")
+    return {**interpretation, "engine": "tritonai", "model": MODEL}

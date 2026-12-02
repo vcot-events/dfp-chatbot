@@ -7,7 +7,7 @@ An AI-assisted information assistant for UC San Diego’s [Dialogue for Peace](h
 - `index.html` contains the UI, sourced program facts, fixed safety responses, and deterministic intent routing.
 - A local Node proxy (`server.mjs`) sends approved chat requests to the TritonAI Gateway; the API key stays on the server. No external JavaScript dependency is needed.
 - The current default model is `api-glm-5.3-flash`. Change it with `TRITONAI_MODEL` after confirming that the model ID is approved for the deployment.
-- When the proxy is unavailable, the assistant falls back to the deterministic authored responses. User messages may be sent to the configured model through the proxy.
+- The model interprets user questions, spelling and grammar into validated intent/program labels. The interface selects approved published answers; generated model prose is not displayed. AI errors are explicit, with no silent fallback. Messages are sent to the configured model through the proxy.
 - Eligibility questions show the published role/employment requirements and dated application information. The assistant never decides whether a person qualifies. Race or other identity attributes are not used to select eligibility answers.
 - Only the selected fellowship and a pending question type persist in memory. New chat clears them. There is no profile, analytics, browser storage, or transmission of messages.
 - Unknown requests use a fixed fallback. Questions about accommodations or mistreatment use fixed contact responses without invented services, policies, guarantees, or investigations.
@@ -35,7 +35,7 @@ The proxy includes a basic per-IP request limit. By default, each IP can make 20
 
 ## Verification
 
-Run `node --test tests/*.test.cjs` with a recent Node.js version (Node 18+).
+Run `node --test tests/*.test.cjs` with a recent Node.js version (Node 22+).
 
 The suite checks UI controls and reset behavior, program separation, exact equality across 750 identity substitutions, 95 audit prompts repeated five times in two conversation states, and all 21 prompts from the original live audit. Repeating deterministic routing does not estimate statistical bias; exact output checks enforce the tested invariants.
 
@@ -48,3 +48,9 @@ Program facts were checked on **October 27, 2026** against the linked faculty, p
 Edit `PROGRAMS` for sourced facts, `REPLIES` for contact/fallback text, and `classifyIntent` for supported question types. Do not add user text interpolation, arbitrary generated prose, demographic rules, or individual eligibility judgments. Every new intent must map to authored content or a safe fallback. Run the full suite after changes.
 
 Content is source-checked project text, **not a claim of formal institutional approval**. Program owners should review the exact wording and sources before publication and whenever facts change. Fixed responses narrow possible output but do not remove the need to review the content and routing for fairness and accessibility.
+
+## Conversation fixes and verification
+
+The same-origin `/api/chat` contract returns `intent`, `program`, `needsConfirmation`, `engine`, and `model`. Both the Node and FastAPI servers use this contract. Browser-supplied knowledge and history are no longer promoted into system instructions. Uncertain supported questions offer Yes/No bubbles; accepting uses the approved answer without another model request. Reset cancels pending requests and ignores stale results. Metadata dates are small and gray; routine responses do not append the program contact.
+
+Run `npm test`, `python -m unittest discover -s tests -p '*_test.py'`, and `node scripts/audit-10000.cjs`. Python tests require the dependencies in `requirements.txt`. The Python tests and AI adapter/UI tests mock the provider and use a dummy key. The 10,000 audit cases are distinct inputs, including identity substitutions, wording, spacing, reference-number variants and invalid output fields; they are not 10,000 different semantic intents or real model calls. Results are saved in `audit/local-10000-results.json`. Passing local checks does not establish actual model accuracy or guarantee absence of bias. Real Gateway testing and deployment verification remain separate.

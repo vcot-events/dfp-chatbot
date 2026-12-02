@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { validate } from './server/tritonai.mjs';
+const contract = JSON.parse(await readFile(new URL('./app/ai-contract.json', import.meta.url), 'utf8'));
 
 const PORT = Number(process.env.PORT || 8765);
 const MODEL = process.env.TRITONAI_MODEL || 'api-glm-5.3-flash';
@@ -22,16 +23,7 @@ const MIME_TYPES = {
   '.json': 'application/json; charset=utf-8',
 };
 
-const SYSTEM_PROMPT = [
-  'You are the Dialogue for Peace information assistant for UC San Diego.',
-  'Use only the program facts supplied in the current request.',
-  'Be concise, courteous, and factual.',
-  'Never decide whether a person is eligible, qualified, welcome, admitted, or excluded.',
-  'Always point users to the published requirements instead of judging their circumstances.',
-  'Never provide or repeat discriminatory, harassing, hateful, or exclusionary content.',
-  'Do not invent application deadlines, accommodations, complaint procedures, guarantees, or institutional policy.',
-  'For concerns, accommodations, or costs, direct the user to Vanessa Haro at vlharo@ucsd.edu.',
-].join(' ');
+const SYSTEM_PROMPT = contract.prompt;
 
 function json(response, status, payload) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -111,7 +103,7 @@ async function chatCompletion(payload) {
     if (typeof reply !== 'string' || !reply.trim()) {
       throw new Error('The Gateway returned an empty response.');
     }
-    return reply.trim();
+    return validate(JSON.parse(reply));
   } finally {
     clearTimeout(timeout);
   }
@@ -143,42 +135,32 @@ const server = createServer(async (request, response) => {
       });
 
       const input = JSON.parse(rawBody || '{}');
-      const message = String(input.message || '').trim();
+      if (!input || typeof input !== 'object' || typeof input.message !== 'string') return json(response, 400, {error:'A message is required.'});
+      const message = input.message.trim();
       if (!message) return json(response, 400, { error: 'A message is required.' });
       if (message.length > 2000) return json(response, 413, { error: 'Message is too long.' });
 
       const context = input.context || {};
-      const knowledge = String(context.knowledge || '').slice(0, 16000);
-      const history = sanitizeHistory(context.history || []);
-      const activeProgram = ['staff', 'faculty', 'student'].includes(context.program)
-        ? context.program
-        : null;
-
+      const activeProgram = ['staff','faculty','student'].includes(context.program) ? context.program : null;
+      const pendingIntent = ['requirements','applications','benefits','commitment','overview'].includes(context.pendingIntent) ? context.pendingIntent : null;
       const messages = [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'system', content: `Verified program facts:\n${knowledge}` },
-        { role: 'system', content: `Current selected program: ${activeProgram || 'none'}` },
-        ...history,
-        { role: 'user', content: message },
+        {role:'system',content:SYSTEM_PROMPT},
+        {role:'user',content:JSON.stringify({message,context:{program:activeProgram,pendingIntent}})},
       ];
 
       try {
         const reply = await chatCompletion({ messages });
-        return json(response, 200, { reply, model: MODEL });
+        return json(response, 200, { ...reply, engine: 'tritonai', model: MODEL });
       } catch (error) {
-        console.error(error);
+        console.error('AI Gateway request failed');
         return json(response, 502, { error: 'The AI Gateway could not complete this request.' });
       }
     }
 
-    const pathname = new URL(request.url, 'http://localhost').pathname;
-    const filePath = pathname === '/' ? '/index.html' : pathname;
-    if (filePath.includes('..') || !Object.hasOwn(MIME_TYPES, extname(filePath))) {
-      return json(response, 404, { error: 'Not found.' });
-    }
-
-    const file = await readFile(join(process.cwd(), filePath));
-    response.writeHead(200, { 'Content-Type': MIME_TYPES[extname(filePath)] });
+    if (request.method === 'GET' && request.url === '/api/health') return json(response,200,{ok:true});
+    if (request.method !== 'GET' || !['/','/index.html'].includes(request.url)) return json(response,404,{error:'Not found.'});
+    const file = await readFile(new URL('./index.html',import.meta.url));
+    response.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
     response.end(file);
   } catch (error) {
     const status = error.message === 'Request too large' ? 413 : 400;

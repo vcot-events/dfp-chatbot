@@ -12,9 +12,9 @@ class Element {
   set innerHTML(value) { this.children = []; this.html = value; }
   get innerHTML() { return this.html; }
 }
-function setup() {
+function setup(globals = {}) {
   const elements = {};
-  const context = vm.createContext({ document: {
+  const context = vm.createContext({ DFP_AI_ENDPOINT: "", ...globals, document: {
     getElementById: id => elements[id] ??= new Element(),
     createElement: () => new Element(), querySelector: () => ({ src: 'avatar' }),
   }});

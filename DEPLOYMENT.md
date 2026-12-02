@@ -47,3 +47,7 @@ None.
 - Current Sites: `https://dialogue-for-peace-chatbot.famedguide2.chatgpt.site`, published November 5, 2026, owner-only access.
 - Previous GitHub Pages: `https://akshetha.github.io/dfp-chatbot/`, publishing branch `codex/github-pages`.
 - GitHub pushes do not automatically redeploy either static site.
+
+## Updated API contract
+
+Deploy the frontend and backend together: `/api/chat` now returns validated classification labels rather than free-form `reply` text. The UI renders approved program content. A rolling mix of the old frontend and new backend (or reverse) is incompatible; deploy the container atomically. The Dockerfile includes `app/ai-contract.json` through its existing `COPY app/ ./app/` instruction. Both the Node server and FastAPI backend retain server-only Gateway credentials. A green health endpoint confirms process health, not successful model inference.
